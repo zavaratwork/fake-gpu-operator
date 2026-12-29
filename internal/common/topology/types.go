@@ -1,6 +1,9 @@
 package topology
 
 import (
+	"fmt"
+	"strings"
+
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -66,6 +69,10 @@ type GpuConfig struct {
 type MigConfig struct {
 	Enabled      bool          `yaml:"enabled"`
 	GpuInstances []MigInstance `yaml:"gpuInstances,omitempty"`
+	// ConfigName is the value written to the node label nvidia.com/mig.config,
+	// the label the NVIDIA MIG Manager uses to name the applied layout. Empty
+	// means a name derived from the layout (see MigConfigLabel).
+	ConfigName string `yaml:"configName,omitempty"`
 }
 
 // MigInstance is one row of a MIG layout: Count instances of Profile per GPU.
@@ -77,6 +84,43 @@ type MigInstance struct {
 // MigEnabled reports whether the pool is a mock pool with a MIG layout.
 func (g GpuConfig) MigEnabled() bool {
 	return g.Mig != nil && g.Mig.Enabled && len(g.Mig.GpuInstances) > 0
+}
+
+// MigConfigLabel returns the value for the node label nvidia.com/mig.config of
+// a MIG mock pool: the configured name, or one derived from the layout the way
+// the stock mig-parted configs are named ("all-1g.18gb" for a single profile,
+// "custom-3g.71gb-2g.35gb-2x1g.18gb" for a mix). No MIG Manager runs on a mock
+// node, so nothing else would write this label. Returns "" for non-MIG pools.
+func (g GpuConfig) MigConfigLabel() string {
+	if !g.MigEnabled() {
+		return ""
+	}
+	if g.Mig.ConfigName != "" {
+		return g.Mig.ConfigName
+	}
+	parts := []string{}
+	for _, inst := range g.Mig.GpuInstances {
+		if inst.Count <= 0 || inst.Profile == "" {
+			continue
+		}
+		if inst.Count == 1 {
+			parts = append(parts, inst.Profile)
+		} else {
+			parts = append(parts, fmt.Sprintf("%dx%s", inst.Count, inst.Profile))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	name := "custom-" + strings.Join(parts, "-")
+	if len(g.Mig.GpuInstances) == 1 {
+		name = "all-" + g.Mig.GpuInstances[0].Profile
+	}
+	// A label value is at most 63 characters and must end alphanumeric.
+	if len(name) > 63 {
+		name = strings.TrimRight(name[:63], "-_.")
+	}
+	return name
 }
 
 type GpuOperatorConfig struct {
