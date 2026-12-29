@@ -14,7 +14,7 @@ var invalidLabelChars = regexp.MustCompile(`[^a-zA-Z0-9._-]`)
 
 // BuildNodeLabels creates the standard node labels from a topology
 func BuildNodeLabels(nodeTopology *topology.NodeTopology) map[string]string {
-	return map[string]string{
+	labels := map[string]string{
 		"nvidia.com/gpu.memory":   strconv.Itoa(nodeTopology.GpuMemory),
 		"nvidia.com/gpu.product":  sanitizeLabelValue(nodeTopology.GpuProduct),
 		"nvidia.com/mig.strategy": nodeTopology.MigStrategy,
@@ -22,6 +22,28 @@ func BuildNodeLabels(nodeTopology *topology.NodeTopology) map[string]string {
 		"nvidia.com/gpu.present":  "true",
 		"run.ai/fake.gpu":         "true",
 	}
+
+	// MIG devices: the per-profile labels GPU Feature Discovery publishes
+	// under the mixed strategy (nvidia.com/mig-<profile>.count / .memory / .product).
+	migCount := map[string]int{}
+	migMemory := map[string]int{}
+	for _, gpu := range nodeTopology.Gpus {
+		for _, device := range gpu.MigDevices {
+			migCount[device.Profile]++
+			migMemory[device.Profile] = device.Memory
+		}
+	}
+	if len(migCount) > 0 {
+		labels["nvidia.com/mig.capable"] = "true"
+	}
+	for profile, count := range migCount {
+		prefix := topology.MigResourceName(profile)
+		labels[prefix+".count"] = strconv.Itoa(count)
+		labels[prefix+".memory"] = strconv.Itoa(migMemory[profile])
+		labels[prefix+".product"] = sanitizeLabelValue(nodeTopology.GpuProduct + "-MIG-" + profile)
+	}
+
+	return labels
 }
 
 // sanitizeLabelValue replaces characters invalid in Kubernetes label values

@@ -65,6 +65,9 @@ func resolveWithProfile(kubeClient kubernetes.Interface, namespace string, pool 
 	resolved.GpuProduct = spec.GpuProduct
 	resolved.GpuMemory = spec.GpuMemory
 	resolved.GpuCount = spec.GpuCount
+	if pool.Gpu.Count > 0 {
+		resolved.GpuCount = pool.Gpu.Count
+	}
 	resolved.DriverVersion = spec.DriverVersion
 	resolved.CudaVersion = spec.CudaVersion
 

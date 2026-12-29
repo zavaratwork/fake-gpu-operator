@@ -87,6 +87,10 @@ func (app *StatusUpdaterApp) Init(stopCh chan struct{}) {
 			Namespace:       viper.GetString(constants.EnvFakeGpuOperatorNs),
 			Image:           viper.GetString(constants.EnvNvmlMockImage),
 			ImagePullPolicy: pullPolicy,
+
+			MigImage:                 viper.GetString(constants.EnvNvmlMockMigImage),
+			DevicePluginImage:        viper.GetString(constants.EnvMockDevicePluginImage),
+			DevicePluginRuntimeClass: viper.GetString(constants.EnvMockDevicePluginRuntimeClass),
 		}))
 
 	if viper.GetBool(constants.EnvRunaiIntegrationEnabled) {

@@ -83,7 +83,7 @@ func daemonsetNeedsUpdate(want, have *appsv1.DaemonSet) bool {
 }
 
 // DiffConfigMaps compares desired vs actual ConfigMaps. Update fires when
-// data["config.yaml"] differs.
+// the data differs (config.yaml, plus mig-profiles.yaml on MIG pools).
 func DiffConfigMaps(desired []*corev1.ConfigMap, actual []corev1.ConfigMap) ConfigMapDiff {
 	desiredByName := make(map[string]*corev1.ConfigMap, len(desired))
 	for _, cm := range desired {
@@ -101,7 +101,7 @@ func DiffConfigMaps(desired []*corev1.ConfigMap, actual []corev1.ConfigMap) Conf
 			d.ToCreate = append(d.ToCreate, want)
 			continue
 		}
-		if want.Data["config.yaml"] != have.Data["config.yaml"] {
+		if !reflect.DeepEqual(want.Data, have.Data) {
 			want.ResourceVersion = have.ResourceVersion
 			d.ToUpdate = append(d.ToUpdate, want)
 		}

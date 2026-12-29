@@ -6,6 +6,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/run-ai/fake-gpu-operator/internal/common/constants"
+	"github.com/run-ai/fake-gpu-operator/internal/common/topology"
 )
 
 func IsSharedGpuPod(pod *v1.Pod) bool {
@@ -17,6 +18,29 @@ func IsSharedGpuPod(pod *v1.Pod) bool {
 
 func IsDedicatedGpuPod(pod *v1.Pod) bool {
 	return !pod.Spec.Containers[0].Resources.Limits[constants.GpuResourceName].Equal(resource.MustParse("0"))
+}
+
+// IsMigGpuPod returns true if the pod's first container requests a MIG
+// resource (nvidia.com/mig-<profile>), as registered under the mixed strategy.
+func IsMigGpuPod(pod *v1.Pod) bool {
+	return len(MigRequests(pod)) > 0
+}
+
+// MigRequests returns the MIG profiles the pod's first container requests,
+// keyed by profile with the requested count.
+func MigRequests(pod *v1.Pod) map[string]int64 {
+	requests := map[string]int64{}
+	if len(pod.Spec.Containers) == 0 {
+		return requests
+	}
+	for name, quantity := range pod.Spec.Containers[0].Resources.Limits {
+		profile := topology.MigProfileFromResource(string(name))
+		if profile == "" || quantity.Value() <= 0 {
+			continue
+		}
+		requests[profile] = quantity.Value()
+	}
+	return requests
 }
 
 func IsPodRunning(pod *v1.Pod) bool {

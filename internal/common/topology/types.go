@@ -55,6 +55,28 @@ type GpuConfig struct {
 	Backend   string                 `yaml:"backend"`
 	Profile   string                 `yaml:"profile,omitempty"`
 	Overrides map[string]interface{} `yaml:"overrides,omitempty"`
+	// Count overrides the number of GPUs the profile declares (mock backend).
+	Count int `yaml:"count,omitempty"`
+	// Mig declares the MIG layout applied to every GPU of a mock pool.
+	Mig *MigConfig `yaml:"mig,omitempty"`
+}
+
+// MigConfig is the MIG layout of a mock pool. Each GPU of the pool is
+// partitioned the same way.
+type MigConfig struct {
+	Enabled      bool          `yaml:"enabled"`
+	GpuInstances []MigInstance `yaml:"gpuInstances,omitempty"`
+}
+
+// MigInstance is one row of a MIG layout: Count instances of Profile per GPU.
+type MigInstance struct {
+	Profile string `yaml:"profile"`
+	Count   int    `yaml:"count"`
+}
+
+// MigEnabled reports whether the pool is a mock pool with a MIG layout.
+func (g GpuConfig) MigEnabled() bool {
+	return g.Mig != nil && g.Mig.Enabled && len(g.Mig.GpuInstances) > 0
 }
 
 type GpuOperatorConfig struct {
@@ -75,6 +97,18 @@ type NodeTopology struct {
 type GpuDetails struct {
 	ID     string    `yaml:"id"`
 	Status GpuStatus `yaml:"status"`
+	// MigDevices lists the MIG devices the GPU is partitioned into (mock
+	// pools with a MIG layout). Empty for a GPU that is not partitioned.
+	MigDevices []MigDeviceDetails `yaml:"migDevices,omitempty"`
+}
+
+// MigDeviceDetails is one MIG device of a GPU. Status has the same meaning as
+// GpuDetails.Status, scoped to the MIG device.
+type MigDeviceDetails struct {
+	ID      string    `yaml:"id"`
+	Profile string    `yaml:"profile"`
+	Memory  int       `yaml:"memory"` // MiB
+	Status  GpuStatus `yaml:"status"`
 }
 
 type PodGpuUsageStatusMap map[types.UID]GpuUsageStatus

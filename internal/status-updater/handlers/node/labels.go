@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/run-ai/fake-gpu-operator/internal/common/constants"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,7 +24,10 @@ func (p *NodeHandler) labelNode(node *v1.Node) error {
 	labels := map[string]interface{}{
 		dcgmExporterLabelKey: "true",
 	}
-	if !isFakeNode(node) {
+	// A MIG mock pool gets the NVIDIA device plugin from the mock controller
+	// (it registers nvidia.com/mig-* resources); the fake device plugin must
+	// stay off such nodes or it would advertise whole GPUs on top.
+	if !isFakeNode(node) && !p.isMigMockNode(node) {
 		labels[devicePluginLabelKey] = "true"
 		labels[draPluginGpuLabelKey] = "true"
 		labels[computeDomainDevicePluginLabelKey] = "true"
@@ -35,6 +39,14 @@ func (p *NodeHandler) labelNode(node *v1.Node) error {
 	}
 
 	return nil
+}
+
+func (p *NodeHandler) isMigMockNode(node *v1.Node) bool {
+	if p.clusterConfig == nil {
+		return false
+	}
+	pool, found := p.clusterConfig.NodePools[node.Labels[p.clusterConfig.NodePoolLabelKey]]
+	return found && pool.Gpu.Backend == constants.BackendMock && pool.Gpu.MigEnabled()
 }
 
 // unlabelNode removes the labels from the node that were added by the fake-gpu-operator.

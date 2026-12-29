@@ -1,0 +1,350 @@
+# [mlops] nvml-mock 0.10.0 차트(templates/daemonset.yaml)를 MIG 값으로 렌더링한 결과에서
+# 풀마다 달라지는 곳만 자리표시(__NAME__ 등)로 바꾼 것. mig_resources.go 가 채워서 쓴다.
+# nvml-mock 판을 올릴 때는 새 판을 다시 렌더링해 이 파일을 바꾼다.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: __NAME__
+  labels:
+    helm.sh/chart: nvml-mock-0.10.0
+    app.kubernetes.io/name: nvml-mock
+    app.kubernetes.io/instance: __NAME__
+    app.kubernetes.io/version: "0.10.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: daemon
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nvml-mock
+      app.kubernetes.io/instance: __NAME__
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nvml-mock
+        app.kubernetes.io/instance: __NAME__
+        app.kubernetes.io/component: daemon
+      annotations:
+        fake-gpu-operator/config-hash: "__CONFIG_HASH__"
+        kubectl.kubernetes.io/default-container: node-agent
+    spec:
+      serviceAccountName: nvml-mock
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10
+      hostPID: true
+      nodeSelector:
+        __POOL_KEY__: "__POOL__"
+      tolerations:
+        - operator: Exists
+      initContainers:
+        - name: node-agent
+          restartPolicy: Always
+          image: "__IMAGE__"
+          imagePullPolicy: __PULL_POLICY__
+          command:
+            - /usr/local/bin/node-agent
+            - start
+            - --config=/etc/nvml-mock/config.yaml
+            - --host-root=/host
+            - --health-addr=:9091
+            - --log-level=info
+            - --log-format=json
+            - --shutdown-timeout=5s
+            - --resync-interval=1m
+            - --staging-lock-path=/run/nvml-mock/nri-staging.lock
+            - --imex-download-timeout=1m
+            - --container-runtime=containerd
+            - --container-runtime-restart=systemd
+            - --container-runtime-config=/etc/containerd/config.toml
+            - --container-runtime-config-dir=/etc/containerd/conf.d
+            - --container-runtime-systemd-unit=containerd
+            - --container-runtime-nri-socket=/var/run/nri/nri.sock
+            - --host-fs=/host
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: GPU_COUNT
+              value: "__GPU_COUNT__"
+            - name: DRIVER_VERSION
+              value: "__DRIVER_VERSION__"
+            - name: MOCK_FABRICMANAGER_STATE_DIR
+              value: /var/lib/nvml-mock/fabric-state
+            - name: IMEX_CHANNEL_MAJOR
+              value: "235"
+            - name: IMEX_CAPS_MAJOR
+              value: "236"
+            - name: MOCK_IB
+              value: "full"
+            - name: MOCK_IB_PING_FABRIC
+              value: "1"
+            - name: MOCK_IB_PING_PORT
+              value: "18515"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: MOCK_IB_PING_SERVICE_HOST
+              value: "__NAME__-ibping.__NAMESPACE__.svc.cluster.local"
+            - name: MOCK_NVML_CONFIG
+              value: /var/lib/nvml-mock/driver/config/config.yaml
+            - name: MOCK_NVML_OVERRIDES
+              value: /var/lib/nvml-mock/driver/config/overrides.yaml
+            - name: MOCK_NVML_KMSG
+              value: ""
+            - name: MOCK_MIG_PROFILES_CONFIG
+              value: /etc/nvml-mock/mig/mig-profiles.yaml
+            - name: MOCK_IB_PING_SOCKET
+              value: /var/lib/nvml-mock/run/mock-ib.sock
+            - name: LD_PRELOAD
+              value: "/usr/local/lib/libibmockumad.so.1:/usr/local/lib/libibmockverbs.so.1:/usr/local/lib/libibmocksys.so.1:/usr/local/lib/libmockfs.so.1"
+            - name: MOCK_IB_ROOT
+              value: "/var/lib/nvml-mock/ib"
+            - name: MOCK_PCI_ROOT
+              value: "/var/lib/nvml-mock"
+          ports:
+            - name: health
+              containerPort: 9091
+              protocol: TCP
+            - name: ibping
+              containerPort: 18515
+              protocol: TCP
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: mokka-root
+              mountPath: /host/var/lib/nvml-mock
+            - name: node-agent-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            - name: mokka-root
+              mountPath: /var/lib/nvml-mock
+            - name: driver-root-link
+              mountPath: /host/run/nvidia
+              mountPropagation: Bidirectional
+            - name: cdi-specs
+              mountPath: /host/run/cdi
+            - name: mokka-profile
+              mountPath: /etc/nvml-mock
+              readOnly: true
+            - name: nfd-features
+              mountPath: /host/etc/kubernetes/node-feature-discovery/features.d
+            - name: staging-gate
+              mountPath: /run/nvml-mock
+            - name: mig-profiles
+              mountPath: /etc/nvml-mock/mig
+              readOnly: true
+            - name: fabric-state
+              mountPath: /host/var/lib/nvml-mock/fabric-state
+            - name: node-sysfs
+              mountPath: /host/sys
+              mountPropagation: Bidirectional
+            - name: numa-kubelet
+              mountPath: /host/var/lib/kubelet
+              mountPropagation: Bidirectional
+            - name: numa-systemd
+              mountPath: /host/etc/systemd/system
+            - name: numa-state
+              mountPath: /host/run/mokka
+            - name: host-fs
+              mountPath: /host
+              readOnly: true
+              mountPropagation: HostToContainer
+            - name: host-usr-bin
+              mountPath: /host/usr/bin
+            - name: container-toolkit
+              mountPath: /host/usr/local/nvml-mock
+            - name: nvidia-container-runtime-config
+              mountPath: /host/etc/nvidia-container-runtime
+            - name: container-runtime-config
+              mountPath: /etc/containerd
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+          startupProbe:
+            httpGet:
+              path: /startedz
+              port: health
+            periodSeconds: 1
+            timeoutSeconds: 1
+            failureThreshold: 120
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+      containers:
+        - name: nvml-mock-nri
+          image: "__IMAGE__"
+          imagePullPolicy: __PULL_POLICY__
+          command: ["/usr/local/bin/nri-plugin"]
+          args:
+            - --socket-path=/var/run/nri/nri.sock
+            - --plugin-name=nvml-mock
+            - --plugin-index=10
+            - --overlay-host-path=/var/lib/nvml-mock
+            - --overlay-mount-path=/opt/nvml-mock
+            - --device-host-path=/var/lib/nvml-mock/driver/dev
+            - --opt-out-annotation=nvml-mock.nvidia.com/inject
+            - --device-annotation=nvml-mock.nvidia.com/devices
+            - --device-injection-mode=raw
+            - --cdi-spec-host-path=/var/run/cdi/nvml-mock-nri.yaml
+            - --imex-channel-annotation=nvml-mock.nvidia.com/imex-channels
+            - --imex-channel-host-path=/var/lib/nvml-mock/driver/dev/nvidia-caps-imex-channels
+            - --infiniband-annotation=nvml-mock.nvidia.com/infiniband
+            - --excluded-namespaces=__NAMESPACE__,kube-system
+            - --node-name=$(NODE_NAME)
+            - --health-addr=:8080
+            - --agent-staged-url=http://127.0.0.1:9091/stagedz
+            - --staging-lock-path=/run/nvml-mock/nri-staging.lock
+            - --log-level=info
+            - --log-format=json
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: nri-health
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 2
+            httpGet:
+              path: /readyz
+              port: nri-health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /healthz
+              port: nri-health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 0
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          volumeMounts:
+            - name: nri-socket-dir
+              mountPath: /var/run/nri
+            - name: staging-gate
+              mountPath: /run/nvml-mock
+              readOnly: true
+            - name: mokka-root
+              mountPath: /var/lib/nvml-mock
+              readOnly: true
+            - name: cdi-specs
+              mountPath: /var/run/cdi
+              readOnly: true
+      volumes:
+        - name: mokka-root
+          hostPath:
+            path: /var/lib/nvml-mock
+            type: DirectoryOrCreate
+        - name: mokka-profile
+          configMap:
+            name: __NAME__
+        - name: node-agent-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        - name: cdi-specs
+          hostPath:
+            path: /var/run/cdi
+            type: DirectoryOrCreate
+        - name: nri-socket-dir
+          hostPath:
+            path: /var/run/nri
+            type: DirectoryOrCreate
+        - name: staging-gate
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: driver-root-link
+          hostPath:
+            path: /run/nvidia
+            type: DirectoryOrCreate
+        - name: nfd-features
+          hostPath:
+            path: "/etc/kubernetes/node-feature-discovery/features.d"
+            type: DirectoryOrCreate
+        - name: node-sysfs
+          hostPath:
+            path: /sys
+            type: Directory
+        - name: numa-kubelet
+          hostPath:
+            path: /var/lib/kubelet
+            type: DirectoryOrCreate
+        - name: numa-systemd
+          hostPath:
+            path: /etc/systemd/system
+            type: DirectoryOrCreate
+        - name: numa-state
+          hostPath:
+            path: /run/mokka
+            type: DirectoryOrCreate
+        - name: host-fs
+          hostPath:
+            path: /
+            type: Directory
+        - name: host-usr-bin
+          hostPath:
+            path: /usr/bin
+            type: Directory
+        - name: container-toolkit
+          hostPath:
+            path: /usr/local/nvml-mock
+            type: DirectoryOrCreate
+        - name: nvidia-container-runtime-config
+          hostPath:
+            path: /etc/nvidia-container-runtime
+            type: DirectoryOrCreate
+        - name: container-runtime-config
+          hostPath:
+            path: "/etc/containerd"
+            type: DirectoryOrCreate
+        - name: mig-profiles
+          configMap:
+            name: __NAME__
+        - name: fabric-state
+          hostPath:
+            path: /var/lib/nvml-mock/fabric-state
+            type: DirectoryOrCreate

@@ -23,6 +23,18 @@ type ReconcileParams struct {
 	// per-pool image override mechanism by design.
 	Image           string
 	ImagePullPolicy corev1.PullPolicy
+
+	// MigImage is the nvml-mock image used for pools with a MIG layout
+	// (NVML_MOCK_MIG_IMAGE). MIG needs nvml-mock 0.10.0 or later, whose
+	// DaemonSet differs from the one the non-MIG builder mirrors.
+	MigImage string
+	// DevicePluginImage is the NVIDIA device plugin image deployed on MIG
+	// pools (MOCK_DEVICE_PLUGIN_IMAGE).
+	DevicePluginImage string
+	// DevicePluginRuntimeClass optionally sets runtimeClassName on the
+	// device plugin (MOCK_DEVICE_PLUGIN_RUNTIME_CLASS). Needed on hosts
+	// without /sys/bus/pci (e.g. kind on Apple silicon).
+	DevicePluginRuntimeClass string
 }
 
 // ComputeMockPoolResources walks all mock pools in the topology config and
@@ -50,6 +62,36 @@ func ComputeMockPoolResources(
 	for _, name := range poolNames {
 		pool := cfg.NodePools[name]
 		if pool.Gpu.Backend != constants.BackendMock {
+			continue
+		}
+
+		if pool.Gpu.MigEnabled() {
+			migProfiles, err := LoadMigProfiles(kube, params.Namespace, pool.Gpu.Profile)
+			if err != nil {
+				return nil, nil, fmt.Errorf("MIG pool %q: %w", name, err)
+			}
+			configYAML, spec, err := RenderMigConfig(kube, params.Namespace, pool.Gpu, migProfiles)
+			if err != nil {
+				return nil, nil, fmt.Errorf("rendering config for MIG pool %q: %w", name, err)
+			}
+			migDaemonSets, err := BuildMigDaemonSets(BuildMigDaemonSetsParams{
+				Namespace:                params.Namespace,
+				Pool:                     name,
+				NodePoolLabelKey:         cfg.NodePoolLabelKey,
+				Image:                    params.MigImage,
+				ImagePullPolicy:          pullPolicy,
+				GpuCount:                 spec.GpuCount,
+				DriverVersion:            spec.DriverVersion,
+				ConfigHash:               configHash(append(configYAML, migProfiles...)),
+				DevicePluginImage:        params.DevicePluginImage,
+				DevicePluginRuntimeClass: params.DevicePluginRuntimeClass,
+				MigStrategy:              cfg.MigStrategy,
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			configMaps = append(configMaps, BuildMigConfigMap(params.Namespace, name, configYAML, migProfiles))
+			daemonSets = append(daemonSets, migDaemonSets...)
 			continue
 		}
 

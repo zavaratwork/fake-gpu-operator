@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"github.com/prometheus/client_golang/prometheus"
 	"log"
 	"sync"
 	"time"
@@ -94,20 +95,21 @@ func (e *MultiNodeMetricsExporter) refreshAllMetrics() {
 func (e *MultiNodeMetricsExporter) exportNode(nodeName string, nodeTopology *topology.NodeTopology) error {
 	for gpuIdx, gpu := range nodeTopology.Gpus {
 		log.Printf("Exporting metrics for KWOK node %s, gpu %s\n", nodeName, gpu.ID)
-		labels := buildGpuMetricLabels(nodeName, gpuIdx, &gpu, nodeTopology)
+		forEachMetricTarget(nodeName, gpuIdx, &gpu, nodeTopology,
+			func(labels prometheus.Labels, usage *topology.PodGpuUsageStatusMap, memory int) {
+				// Override Hostname with the node name for KWOK nodes so that the
+				// metrics-exporter can match metrics to the correct virtual node.
+				// The default generateFakeHostname produces a hash that cannot be
+				// correlated back to the KWOK node name.
+				labels["Hostname"] = nodeName
 
-		// Override Hostname with the node name for KWOK nodes so that the
-		// metrics-exporter can match metrics to the correct virtual node.
-		// The default generateFakeHostname produces a hash that cannot be
-		// correlated back to the KWOK node name.
-		labels["Hostname"] = nodeName
+				utilization := usage.Utilization()
+				fbUsed := usage.FbUsed(memory)
 
-		utilization := gpu.Status.PodGpuUsageStatus.Utilization()
-		fbUsed := gpu.Status.PodGpuUsageStatus.FbUsed(nodeTopology.GpuMemory)
-
-		gpuUtilization.With(labels).Set(float64(utilization))
-		gpuFbUsed.With(labels).Set(float64(fbUsed))
-		gpuFbFree.With(labels).Set(float64(nodeTopology.GpuMemory - fbUsed))
+				gpuUtilization.With(labels).Set(float64(utilization))
+				gpuFbUsed.With(labels).Set(float64(fbUsed))
+				gpuFbFree.With(labels).Set(float64(memory - fbUsed))
+			})
 	}
 
 	return nil
@@ -116,12 +118,14 @@ func (e *MultiNodeMetricsExporter) exportNode(nodeName string, nodeTopology *top
 // deleteNodeMetrics deletes Prometheus metrics for a specific node
 func (e *MultiNodeMetricsExporter) deleteNodeMetrics(nodeName string, nodeTopology *topology.NodeTopology) {
 	for gpuIdx, gpu := range nodeTopology.Gpus {
-		labels := buildGpuMetricLabels(nodeName, gpuIdx, &gpu, nodeTopology)
-		labels["Hostname"] = nodeName
+		forEachMetricTarget(nodeName, gpuIdx, &gpu, nodeTopology,
+			func(labels prometheus.Labels, _ *topology.PodGpuUsageStatusMap, _ int) {
+				labels["Hostname"] = nodeName
 
-		// Delete the metric series for this GPU
-		gpuUtilization.Delete(labels)
-		gpuFbUsed.Delete(labels)
-		gpuFbFree.Delete(labels)
+				// Delete the metric series for this GPU
+				gpuUtilization.Delete(labels)
+				gpuFbUsed.Delete(labels)
+				gpuFbFree.Delete(labels)
+			})
 	}
 }

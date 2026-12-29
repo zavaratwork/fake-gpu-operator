@@ -1,0 +1,17 @@
+{{- /*
+MIG profile tables (partition geometry) for mock pools with a MIG layout.
+One ConfigMap per GPU profile name; the value is the nvml-mock
+mig-profiles.yaml document, passed as a string (--set-file works well).
+*/ -}}
+{{- range $name, $table := .Values.customMigProfiles }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-mig-profiles-{{ $name }}
+  labels:
+    fake-gpu-operator/gpu-mig-profiles: "true"
+data:
+  mig-profiles.yaml: |
+{{ $table | indent 4 }}
+{{- end }}

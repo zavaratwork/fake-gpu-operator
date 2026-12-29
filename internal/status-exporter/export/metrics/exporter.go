@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/run-ai/fake-gpu-operator/internal/common/constants"
 	"github.com/run-ai/fake-gpu-operator/internal/common/topology"
@@ -68,14 +69,15 @@ func (e *MetricsExporter) export(nodeTopology *topology.NodeTopology) error {
 
 	for gpuIdx, gpu := range nodeTopology.Gpus {
 		log.Printf("Exporting metrics for node %v, gpu %v\n", nodeName, gpu.ID)
-		labels := buildGpuMetricLabels(nodeName, gpuIdx, &gpu, nodeTopology)
+		forEachMetricTarget(nodeName, gpuIdx, &gpu, nodeTopology,
+			func(labels prometheus.Labels, usage *topology.PodGpuUsageStatusMap, memory int) {
+				utilization := usage.Utilization()
+				fbUsed := usage.FbUsed(memory)
 
-		utilization := gpu.Status.PodGpuUsageStatus.Utilization()
-		fbUsed := gpu.Status.PodGpuUsageStatus.FbUsed(nodeTopology.GpuMemory)
-
-		gpuUtilization.With(labels).Set(float64(utilization))
-		gpuFbUsed.With(labels).Set(float64(fbUsed))
-		gpuFbFree.With(labels).Set(float64(nodeTopology.GpuMemory - fbUsed))
+				gpuUtilization.With(labels).Set(float64(utilization))
+				gpuFbUsed.With(labels).Set(float64(fbUsed))
+				gpuFbFree.With(labels).Set(float64(memory - fbUsed))
+			})
 	}
 
 	return nil

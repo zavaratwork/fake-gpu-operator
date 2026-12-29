@@ -1,0 +1,62 @@
+# [mlops] nvml-mock 저장소 v0.10.0 의 tests/e2e/go/assets/device-plugin-mock-mig.yaml 에서
+# 이름 · 대상 노드 · 이미지 · MIG 방식만 자리표시로 바꾼 것. mig_resources.go 가 채워서 쓴다.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: __NAME__-device-plugin
+spec:
+  selector:
+    matchLabels:
+      name: __NAME__-device-plugin
+  template:
+    metadata:
+      labels:
+        name: __NAME__-device-plugin
+    spec:
+      nodeSelector:
+        __POOL_KEY__: "__POOL__"
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: nvidia-device-plugin
+          image: __IMAGE__
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              staged=/var/lib/nvml-mock/driver/proc/driver
+              waited=0
+              while [ ! -f "$staged/nvidia-caps/mig-minors" ]; do
+                if [ "$waited" -ge 180 ]; then
+                  echo "no MIG capability table staged at $staged after ${waited}s;" \
+                       "is the chart installed with gpu.mig.enabled=true?" >&2
+                  exit 1
+                fi
+                waited=$((waited + 1))
+                sleep 1
+              done
+              mount -o bind "$staged" /proc/driver
+              exec nvidia-device-plugin "$@"
+            - --
+          args:
+            - "--nvidia-driver-root=/var/lib/nvml-mock/driver"
+            - "--driver-root-ctr-path=/var/lib/nvml-mock/driver"
+            - "--device-discovery-strategy=nvml"
+            - "--mig-strategy=__MIG_STRATEGY__"
+            - "--pass-device-specs=true"
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: mock-root
+              mountPath: /var/lib/nvml-mock
+              readOnly: true
+            - name: device-plugins
+              mountPath: /var/lib/kubelet/device-plugins
+      volumes:
+        - name: mock-root
+          hostPath:
+            path: /var/lib/nvml-mock
+        - name: device-plugins
+          hostPath:
+            path: /var/lib/kubelet/device-plugins

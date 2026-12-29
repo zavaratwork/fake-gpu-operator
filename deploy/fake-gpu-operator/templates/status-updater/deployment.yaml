@@ -40,6 +40,14 @@ spec:
               value: "{{ (.Values.prometheus).url }}"
             - name: DISABLE_NODE_LABELING
               value: "{{ (.Values.statusUpdater).disableNodeLabeling }}"
+            - name: NVML_MOCK_MIG_IMAGE
+              value: "{{ ((.Values.nvmlMock).mig).image | default "ghcr.io/nvidia/nvml-mock:0.10.0" }}"
+            - name: MOCK_DEVICE_PLUGIN_IMAGE
+              value: "{{ ((.Values.nvmlMock).devicePlugin).image | default "nvcr.io/nvidia/k8s-device-plugin:v0.18.2" }}"
+            - name: MOCK_DEVICE_PLUGIN_RUNTIME_CLASS
+              value: "{{ ((.Values.nvmlMock).devicePlugin).runtimeClassName }}"
+            - name: IMAGE_PULL_POLICY
+              value: "{{ (.Values.nvmlMock).image.pullPolicy | default "IfNotPresent" }}"
             - name: NVML_MOCK_IMAGE
               value: "{{ (.Values.nvmlMock).image.repository | default "ghcr.io/nvidia/nvml-mock" }}:{{ (.Values.nvmlMock).image.tag | default "latest" }}"
             {{- if (.Values.statusUpdater).runaiIntegration.enabled }}

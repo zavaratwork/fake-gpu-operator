@@ -139,6 +139,12 @@ func getNodeMetrics() func() ([]*dto.MetricFamily, error) {
 }
 
 func buildMetricLabels(labels map[string]string) []*dto.LabelPair {
+	// Whole GPUs carry the MIG instance labels empty (set only per MIG device).
+	withMig := map[string]string{"GPU_I_PROFILE": "", "GPU_I_ID": ""}
+	for k, v := range labels {
+		withMig[k] = v
+	}
+	labels = withMig
 	// Sort the labels to make the test deterministic
 	var keys []string
 	for k := range labels {

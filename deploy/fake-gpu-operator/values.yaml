@@ -134,6 +134,38 @@ nvmlMock:
 gpuOperator:
   enabled: false
 
+# MIG on mock pools. A pool whose gpu block has a `mig` layout, e.g.
+#
+#   topology:
+#     migStrategy: mixed
+#     nodePools:
+#       mig:
+#         gpu:
+#           backend: mock
+#           profile: h200
+#           count: 2
+#           mig:
+#             enabled: true
+#             gpuInstances:
+#               - { profile: 3g.71gb, count: 1 }
+#               - { profile: 2g.35gb, count: 1 }
+#               - { profile: 1g.18gb, count: 2 }
+#
+# is served by nvml-mock 0.10.0 (nvmlMock.mig.image) plus the NVIDIA device
+# plugin (nvmlMock.devicePlugin.image), both deployed per pool by the status
+# updater. Set nvmlMock.enabled to render the ServiceAccount / RBAC they use
+# when neither gpuOperator nor nvidiaDraDriver is enabled. The MIG profile
+# table of the GPU profile goes to customMigProfiles.<profile>.
+#
+# nvmlMock:
+#   enabled: true
+#   mig:
+#     image: ghcr.io/nvidia/nvml-mock:0.10.0
+#   devicePlugin:
+#     image: nvcr.io/nvidia/k8s-device-plugin:v0.18.2
+#     runtimeClassName: ""
+customMigProfiles: {}
+
 # When true, installs nvidia-dra-driver-gpu subchart for DRA-based GPU allocation.
 nvidiaDraDriver:
   enabled: false

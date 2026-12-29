@@ -53,6 +53,8 @@ func (p *PodHandler) HandleAdd(pod *v1.Pod) error {
 		return err
 	}
 
+	p.handleMigGpuPodAddition(pod, nodeTopology)
+
 	return topology.UpdateNodeTopologyCM(p.kubeClient, nodeTopology, pod.Spec.NodeName)
 }
 
@@ -79,6 +81,8 @@ func (p *PodHandler) HandleUpdate(pod *v1.Pod) error {
 		return err
 	}
 
+	p.handleMigGpuPodUpdate(pod, nodeTopology)
+
 	return topology.UpdateNodeTopologyCM(p.kubeClient, nodeTopology, pod.Spec.NodeName)
 }
 
@@ -98,6 +102,7 @@ func (p *PodHandler) HandleDelete(pod *v1.Pod) error {
 	}
 
 	p.handleDraGpuPodDeletion(pod, nodeTopology)
+	p.handleMigGpuPodDeletion(pod, nodeTopology)
 
 	return topology.UpdateNodeTopologyCM(p.kubeClient, nodeTopology, pod.Spec.NodeName)
 }
