@@ -40,6 +40,8 @@ spec:
               value: "{{ (.Values.prometheus).url }}"
             - name: DISABLE_NODE_LABELING
               value: "{{ (.Values.statusUpdater).disableNodeLabeling }}"
+            - name: DEPLOY_LABEL_PREFIX
+              value: "{{ (.Values.statusUpdater).deployLabelPrefix | default "nvidia.com/gpu.deploy." }}"
             - name: NVML_MOCK_MIG_IMAGE
               value: "{{ ((.Values.nvmlMock).mig).image | default "ghcr.io/nvidia/nvml-mock:0.10.0" }}"
             - name: MOCK_DEVICE_PLUGIN_IMAGE

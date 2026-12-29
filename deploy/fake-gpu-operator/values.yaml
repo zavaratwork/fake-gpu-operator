@@ -133,6 +133,14 @@ nvmlMock:
 # placeholder Deployment polyfill (the ClusterPolicy CRD ships via crds/).
 gpuOperator:
   enabled: false
+  # Set to false to skip the placeholder Deployment as well, on a cluster
+  # that already runs the real NVIDIA GPU Operator.
+  placeholder: true
+
+# statusUpdater.deployLabelPrefix: prefix of the node labels that place the
+# fake device plugin / fake dcgm-exporter (default "nvidia.com/gpu.deploy.").
+# On a cluster that also runs the real GPU Operator set a private prefix,
+# e.g. "fake-gpu-operator/deploy.", so the two do not share labels.
 
 # MIG on mock pools. A pool whose gpu block has a `mig` layout, e.g.
 #

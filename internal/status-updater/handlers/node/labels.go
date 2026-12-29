@@ -6,21 +6,36 @@ import (
 	"fmt"
 
 	"github.com/run-ai/fake-gpu-operator/internal/common/constants"
+	"github.com/spf13/viper"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
-const (
-	dcgmExporterLabelKey              = "nvidia.com/gpu.deploy.dcgm-exporter"
-	devicePluginLabelKey              = "nvidia.com/gpu.deploy.device-plugin"
-	draPluginGpuLabelKey              = "nvidia.com/gpu.deploy.dra-plugin-gpu"
-	computeDomainDevicePluginLabelKey = "nvidia.com/gpu.deploy.compute-domain-dra-plugin"
-)
+const defaultDeployLabelPrefix = "nvidia.com/gpu.deploy."
+
+// The labels that place the fake components on a node. The prefix defaults to
+// the one the NVIDIA GPU Operator uses, which lets the fake components stand
+// in for it. On a cluster that also runs the real GPU Operator the two would
+// fight over the same labels (and the fake DaemonSets would land on real GPU
+// nodes), so DEPLOY_LABEL_PREFIX lets the chart move them to a private prefix.
+func deployLabelKey(component string) string {
+	prefix := viper.GetString(constants.EnvDeployLabelPrefix)
+	if prefix == "" {
+		prefix = defaultDeployLabelPrefix
+	}
+	return prefix + component
+}
+
+func deployLabelKeys() (dcgmExporter, devicePlugin, draPluginGpu, computeDomainDevicePlugin string) {
+	return deployLabelKey("dcgm-exporter"), deployLabelKey("device-plugin"),
+		deployLabelKey("dra-plugin-gpu"), deployLabelKey("compute-domain-dra-plugin")
+}
 
 // labelNode labels the node with required labels for the fake-gpu-operator to function.
 func (p *NodeHandler) labelNode(node *v1.Node) error {
+	dcgmExporterLabelKey, devicePluginLabelKey, draPluginGpuLabelKey, computeDomainDevicePluginLabelKey := deployLabelKeys()
 	labels := map[string]interface{}{
 		dcgmExporterLabelKey: "true",
 	}
@@ -51,6 +66,7 @@ func (p *NodeHandler) isMigMockNode(node *v1.Node) bool {
 
 // unlabelNode removes the labels from the node that were added by the fake-gpu-operator.
 func (p *NodeHandler) unlabelNode(node *v1.Node) error {
+	dcgmExporterLabelKey, devicePluginLabelKey, draPluginGpuLabelKey, computeDomainDevicePluginLabelKey := deployLabelKeys()
 	err := p.patchNodeLabels(node, map[string]interface{}{
 		dcgmExporterLabelKey:              nil,
 		devicePluginLabelKey:              nil,

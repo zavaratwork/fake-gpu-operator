@@ -14,5 +14,5 @@ spec:
     spec:
       {{- include "fake-gpu-operator.device-plugin.common.podTemplate.spec" . | nindent 6 }}
       nodeSelector:
-        nvidia.com/gpu.deploy.device-plugin: "true"
+        {{ (.Values.statusUpdater).deployLabelPrefix | default "nvidia.com/gpu.deploy." }}device-plugin: "true"
 {{- end -}}

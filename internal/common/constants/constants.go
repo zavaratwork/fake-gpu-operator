@@ -41,6 +41,7 @@ const (
 	EnvResourceReservationNamespace    = "RESOURCE_RESERVATION_NAMESPACE"
 	EnvPrometheusURL                   = "PROMETHEUS_URL"
 	EnvDisableNodeLabeling             = "DISABLE_NODE_LABELING"
+	EnvDeployLabelPrefix               = "DEPLOY_LABEL_PREFIX"
 	EnvNvmlMockImage                   = "NVML_MOCK_IMAGE"
 	EnvNvmlMockMigImage                = "NVML_MOCK_MIG_IMAGE"
 	EnvMockDevicePluginImage           = "MOCK_DEVICE_PLUGIN_IMAGE"
