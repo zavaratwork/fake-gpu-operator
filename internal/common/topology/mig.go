@@ -27,6 +27,13 @@ func MigProfileFromResource(resourceName string) string {
 	return strings.TrimPrefix(resourceName, MigResourcePrefix)
 }
 
+// MigDeviceProfile maps a profile name of a MIG layout to the name its
+// devices are requested by. The media-extension variant ("1g.18gb+me") is
+// registered by the device plugin under the base profile's resource name.
+func MigDeviceProfile(profile string) string {
+	return strings.TrimSuffix(profile, "+me")
+}
+
 // MigProfileMemoryMiB derives the memory of a MIG profile from its name
 // ("3g.71gb" -> 71 * 1024). Returns 0 when the name carries no size.
 func MigProfileMemoryMiB(profile string) int {

@@ -107,7 +107,7 @@ func generateMigDevices(nodeName string, gpuIdx int, mig *topology.MigConfig) []
 			seed := fmt.Sprintf("%s-%d-mig-%d", nodeName, gpuIdx, len(devices))
 			devices = append(devices, topology.MigDeviceDetails{
 				ID:      fmt.Sprintf("MIG-%s", uuid.NewSHA1(uuid.Nil, []byte(seed))),
-				Profile: instance.Profile,
+				Profile: topology.MigDeviceProfile(instance.Profile),
 				Memory:  topology.MigProfileMemoryMiB(instance.Profile),
 			})
 		}
