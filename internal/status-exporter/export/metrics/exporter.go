@@ -64,6 +64,7 @@ func (e *MetricsExporter) export(nodeTopology *topology.NodeTopology) error {
 	nodeName := viper.GetString(constants.EnvNodeName)
 
 	gpuUtilization.Reset()
+	gpuMigEngineActive.Reset()
 	gpuFbUsed.Reset()
 	gpuFbFree.Reset()
 
@@ -71,12 +72,7 @@ func (e *MetricsExporter) export(nodeTopology *topology.NodeTopology) error {
 		log.Printf("Exporting metrics for node %v, gpu %v\n", nodeName, gpu.ID)
 		forEachMetricTarget(nodeName, gpuIdx, &gpu, nodeTopology,
 			func(labels prometheus.Labels, usage *topology.PodGpuUsageStatusMap, memory int) {
-				utilization := usage.Utilization()
-				fbUsed := usage.FbUsed(memory)
-
-				gpuUtilization.With(labels).Set(float64(utilization))
-				gpuFbUsed.With(labels).Set(float64(fbUsed))
-				gpuFbFree.With(labels).Set(float64(memory - fbUsed))
+				setUsageMetrics(labels, usage, memory)
 			})
 	}
 

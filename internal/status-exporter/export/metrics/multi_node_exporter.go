@@ -103,12 +103,7 @@ func (e *MultiNodeMetricsExporter) exportNode(nodeName string, nodeTopology *top
 				// correlated back to the KWOK node name.
 				labels["Hostname"] = nodeName
 
-				utilization := usage.Utilization()
-				fbUsed := usage.FbUsed(memory)
-
-				gpuUtilization.With(labels).Set(float64(utilization))
-				gpuFbUsed.With(labels).Set(float64(fbUsed))
-				gpuFbFree.With(labels).Set(float64(memory - fbUsed))
+				setUsageMetrics(labels, usage, memory)
 			})
 	}
 
@@ -123,9 +118,7 @@ func (e *MultiNodeMetricsExporter) deleteNodeMetrics(nodeName string, nodeTopolo
 				labels["Hostname"] = nodeName
 
 				// Delete the metric series for this GPU
-				gpuUtilization.Delete(labels)
-				gpuFbUsed.Delete(labels)
-				gpuFbFree.Delete(labels)
+				deleteUsageMetrics(labels)
 			})
 	}
 }

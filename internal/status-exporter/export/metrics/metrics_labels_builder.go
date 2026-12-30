@@ -50,3 +50,32 @@ func forEachMetricTarget(nodeName string, gpuIdx int, gpu *topology.GpuDetails, 
 		fn(buildMigMetricLabels(nodeName, gpuIdx, migIdx, gpu, nodeTopology), &device.Status.PodGpuUsageStatus, device.Memory)
 	}
 }
+
+// isMigTarget reports whether the labels describe a MIG device.
+func isMigTarget(labels prometheus.Labels) bool {
+	return labels["GPU_I_ID"] != ""
+}
+
+// setUsageMetrics writes the series of one metric target. A whole GPU gets
+// DCGM_FI_DEV_GPU_UTIL (percent); a MIG device gets
+// DCGM_FI_PROF_GR_ENGINE_ACTIVE (ratio 0..1) and no GPU_UTIL, as on real hardware.
+func setUsageMetrics(labels prometheus.Labels, usage *topology.PodGpuUsageStatusMap, memory int) {
+	utilization := usage.Utilization()
+	fbUsed := usage.FbUsed(memory)
+
+	if isMigTarget(labels) {
+		gpuMigEngineActive.With(labels).Set(float64(utilization) / 100)
+	} else {
+		gpuUtilization.With(labels).Set(float64(utilization))
+	}
+	gpuFbUsed.With(labels).Set(float64(fbUsed))
+	gpuFbFree.With(labels).Set(float64(memory - fbUsed))
+}
+
+// deleteUsageMetrics removes the series of one metric target.
+func deleteUsageMetrics(labels prometheus.Labels) {
+	gpuUtilization.Delete(labels)
+	gpuMigEngineActive.Delete(labels)
+	gpuFbUsed.Delete(labels)
+	gpuFbFree.Delete(labels)
+}
